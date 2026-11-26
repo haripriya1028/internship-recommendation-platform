@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import API from "../services/api";
 
 function Profile() {
@@ -204,84 +204,72 @@ function Profile() {
     );
   }
 
+  const academicDetails = [
+    ["Branch", profile.branch],
+    ["Year", profile.year],
+    ["CGPA", profile.cgpa],
+  ];
+  const groups = [
+    { title: "Skills", items: profile.skills },
+    { title: "Interests", items: profile.interests },
+  ];
+
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#f8fbff_0%,_#eef4ff_45%,_#f8fafc_100%)]">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex flex-col gap-6 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-blue-500 text-xl font-semibold text-white">
-                {profile.branch ? profile.branch.charAt(0) : "S"}
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.3em] text-slate-400">Student profile</p>
-                <h1 className="mt-1 text-2xl font-semibold text-slate-900">{studentName}</h1>
-              </div>
-            </div>
-            <div className="flex gap-3">
-            <button
-              onClick={() => navigate("/recommendations")}
-              className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition duration-200 hover:-translate-y-0.5 hover:bg-blue-700"
-            >
-              View recommendations
-            </button>
-            <button
-                onClick={() => navigate("/edit-profile")}
-                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                Edit Profile
-            </button>
-            </div>
+    <main className="min-h-[85vh] bg-gradient-to-b from-indigo-50 to-slate-50">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <header className="flex flex-wrap items-end justify-between gap-5 border-b border-indigo-100 pb-7">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-indigo-700">Student profile</p>
+            <h1 className="mt-2 break-words text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              {studentName || "Your profile"}
+            </h1>
           </div>
-
-          <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-            <div className="space-y-6">
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-2xl bg-slate-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Branch</p>
-                  <p className="mt-2 text-lg font-semibold text-slate-900">{profile.branch}</p>
-                </div>
-                <div className="rounded-2xl bg-slate-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Year</p>
-                  <p className="mt-2 text-lg font-semibold text-slate-900">{profile.year}</p>
-                </div>
-                <div className="rounded-2xl bg-slate-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">CGPA</p>
-                  <p className="mt-2 text-lg font-semibold text-slate-900">{profile.cgpa}</p>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 p-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-semibold text-slate-900">Skills</h3>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {profile.skills.map((skill, index) => (
-                    <span
-                      key={index}
-                      className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-700"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-slate-50 p-5">
-              <h3 className="text-base font-semibold text-slate-900">Interests</h3>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {profile.interests.map((interest, index) => (
-                  <span key={index} className="inline-flex rounded-full bg-white px-3 py-1 text-sm text-slate-600 ring-1 ring-slate-200">
-                    {interest}
-                  </span>
-                ))}
-              </div>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/edit-profile" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100">
+              Edit profile
+            </Link>
+            <Link to="/recommendations" className="rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800">
+              View recommendations <span aria-hidden="true">→</span>
+            </Link>
           </div>
+        </header>
+
+        <section aria-labelledby="academic-details" className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <h2 id="academic-details" className="font-semibold text-slate-950">Academic details</h2>
+          <dl className="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-3">
+            {academicDetails.map(([label, value]) => (
+              <div key={label} className="min-w-0 border-t border-slate-100 pt-4">
+                <dt className="text-sm text-slate-600">{label}</dt>
+                <dd className="mt-1 break-words text-lg font-semibold text-slate-950">{value ?? "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {groups.map(({ title, items }) => {
+            const values = (items || []).filter(Boolean);
+
+            return (
+              <section key={title} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                <h2 className="font-semibold text-slate-950">{title}</h2>
+                {values.length > 0 ? (
+                  <ul className="mt-4 flex flex-wrap gap-2">
+                    {values.map((value, index) => (
+                      <li key={`${value}-${index}`} className="max-w-full break-words rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-800">
+                        {value}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-sm text-slate-600">No {title.toLowerCase()} added yet.</p>
+                )}
+              </section>
+            );
+          })}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

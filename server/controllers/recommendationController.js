@@ -23,6 +23,7 @@ const TERMINAL_STATUSES = [
 
 const MIN_RECOMMENDATION_SCORE = 50;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const FALLBACK_CACHE_TTL_MS = 60 * 1000;
 const SHORTLIST_SIZE = 15;
 
 // A user may only touch their own recommendations unless they're an admin.
@@ -156,8 +157,7 @@ const getRecommendations = async (req, res) => {
     const isCacheFresh =
       cachedRecommendations &&
       !cachedRecommendations.stale &&
-      Date.now() - cachedRecommendations.updatedAt.getTime() <
-        CACHE_TTL_MS;
+      cachedRecommendations.cacheExpiresAt?.getTime() > Date.now();
 
     if (isCacheFresh) {
       // Backfill links/statuses on entries cached before those fields existed.
@@ -186,7 +186,7 @@ const getRecommendations = async (req, res) => {
         );
       }
 
-      console.log("Serving recommendations from cache");
+      console.log(`Serving ${cachedRecommendations.cacheSource} recommendations from cache`);
       return res.json(normalizedRecommendations);
     }
 
@@ -200,22 +200,15 @@ const getRecommendations = async (req, res) => {
     let aiRecommendations;
 
     try {
-      aiRecommendations = await recommendInternships(profile, shortlist);
+      if (shortlist.length > 0) {
+        aiRecommendations = await recommendInternships(profile, shortlist);
+      }
     } catch (error) {
       console.error(
         "Gemini recommendation failed, using fallback:",
         error.message
       );
     }
-
-    const rankedRecommendations = Array.isArray(aiRecommendations)
-      ? aiRecommendations
-      : aiRecommendations?.recommendations || [];
-
-    const safeRecommendations =
-      rankedRecommendations.length > 0
-        ? rankedRecommendations
-        : buildFallbackRecommendations(shortlist);
 
     // Carry over application statuses from the previous cache so a refresh
     // never wipes the user's Applications.
@@ -233,6 +226,24 @@ const getRecommendations = async (req, res) => {
     const shortlistById = new Map(
       shortlist.map((internship) => [internship._id.toString(), internship])
     );
+
+    const rankedRecommendations = Array.isArray(aiRecommendations)
+      ? aiRecommendations
+      : aiRecommendations?.recommendations;
+    const validRecommendations = new Map();
+    if (Array.isArray(rankedRecommendations)) {
+      for (const item of rankedRecommendations) {
+        if (!shortlistById.has(item?.id) ||
+            typeof item.reason !== "string" || !item.reason.trim()) continue;
+        if (!Number.isFinite(item.score) || item.score < 0 || item.score > 100) continue;
+        validRecommendations.set(item.id, item);
+      }
+    }
+
+    const usedGemini = validRecommendations.size > 0;
+    const safeRecommendations = usedGemini
+      ? [...validRecommendations.values()]
+      : buildFallbackRecommendations(shortlist);
 
     const finalRecommendations = safeRecommendations
       .map((aiInternship) => {
@@ -292,17 +303,20 @@ const getRecommendations = async (req, res) => {
       ...carriedOverApplications,
     ];
 
-    await Recommendation.findOneAndUpdate(
+    await Recommendation.updateOne(
       {
         user: req.params.userId,
       },
       {
         recommendations: allRecommendations,
         stale: false,
+        cacheSource: usedGemini ? "Gemini" : "rule-based",
+        cacheExpiresAt: new Date(
+          Date.now() + (usedGemini ? CACHE_TTL_MS : FALLBACK_CACHE_TTL_MS)
+        ),
       },
       {
         upsert: true,
-        new: true,
       }
     );
 
@@ -312,6 +326,22 @@ const getRecommendations = async (req, res) => {
     res.status(500).json({
       message: error.message,
     });
+  }
+};
+
+const getApplications = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (req.user.id !== userId) {
+      return res.status(403).json({ message: "Not authorized to view these applications" });
+    }
+
+    const record = await Recommendation.findOne({ user: userId });
+    const applications = (record?.recommendations || []).filter(isTracked);
+    res.set("Cache-Control", "no-store").json(applications);
+  } catch (error) {
+    console.error("getApplications failed:", error);
+    res.status(500).json({ message: "Couldn't load applications." });
   }
 };
 
@@ -415,5 +445,6 @@ const updateRecommendationStatus = async (req, res) => {
 
 module.exports = {
   getRecommendations,
+  getApplications,
   updateRecommendationStatus,
 };

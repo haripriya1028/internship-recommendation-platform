@@ -15,6 +15,9 @@ const recommendationSchema = new mongoose.Schema(
       default: false,
     },
 
+    cacheSource: { type: String, enum: ["Gemini", "rule-based"] },
+    cacheExpiresAt: Date,
+
     recommendations: [
       {
         _id: mongoose.Schema.Types.ObjectId,

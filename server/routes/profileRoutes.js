@@ -8,12 +8,12 @@ const {
   updateProfile,
 } = require("../controllers/profileController");
 
-const { authenticateUser } = require("../middleware/authMiddleware");
+const { authenticateUser, requireStudent } = require("../middleware/authMiddleware");
 
-router.post("/", authenticateUser, createProfile);
+router.post("/", authenticateUser, requireStudent, createProfile);
 
-router.get("/:userId", authenticateUser, getProfile);
+router.get("/:userId", authenticateUser, requireStudent, getProfile);
 
-router.put("/:userId", authenticateUser, updateProfile);
+router.put("/:userId", authenticateUser, requireStudent, updateProfile);
 
 module.exports = router;

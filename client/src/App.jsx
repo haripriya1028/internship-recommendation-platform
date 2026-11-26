@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 
+import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Profile from "./pages/Profile";
@@ -12,21 +13,25 @@ import EditProfile from "./pages/EditProfile";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminRoute from "./components/AdminRoute";
 
+const publicPaths = new Set(["/", "/login", "/register"]);
+
 function AppContent() {
   const location = useLocation();
-  const hideNavbar = location.pathname === "/" || location.pathname === "/register";
+  const pathname = location.pathname.replace(/\/+$/, "") || "/";
+  const hideNavbar = publicPaths.has(pathname.toLowerCase());
 
   return (
     <>
       {!hideNavbar && <Navbar />}
       <Routes>
-        <Route path="/" element={<Login />} />
+        <Route path="/" element={<Landing />} />
+        <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 
         <Route
           path="/profile"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute studentOnly>
               <Profile />
             </ProtectedRoute>
           }
@@ -35,7 +40,7 @@ function AppContent() {
         <Route
           path="/recommendations"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute studentOnly>
               <Recommendations />
             </ProtectedRoute>
           }
@@ -62,7 +67,7 @@ function AppContent() {
         <Route
           path="/edit-profile"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute studentOnly>
               <EditProfile />
             </ProtectedRoute>
           }

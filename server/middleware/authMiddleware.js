@@ -24,4 +24,12 @@ const authenticateUser = (req, res, next) => {
   }
 };
 
-module.exports = { authenticateUser };
+const requireStudent = (req, res, next) => {
+  if (req.user.role === "admin") {
+    return res.status(403).json({ message: "Student access only" });
+  }
+
+  next();
+};
+
+module.exports = { authenticateUser, requireStudent };

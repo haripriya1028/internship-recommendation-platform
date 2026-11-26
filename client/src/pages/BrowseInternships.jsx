@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import API from "../services/api";
 import ApplicationLink from "../components/ApplicationLink";
 
+const STATUS_OPTIONS = ["viewed", "applied", "in progress", "accepted", "rejected"];
+
 const getValues = (internships, field) =>
   [...new Set(
     internships.flatMap((internship) => {
@@ -37,6 +39,55 @@ function BrowseInternships() {
   const [branch, setBranch] = useState("");
   const [company, setCompany] = useState("");
   const [cgpa, setCgpa] = useState("");
+
+  const userId = localStorage.getItem("userId");
+  const trackingUrl = `/recommendations/${userId}`;
+  const [statuses, setStatuses] = useState({});
+  const [saving, setSaving] = useState({});
+  const [trackingError, setTrackingError] = useState("");
+  const [loadingStatuses, setLoadingStatuses] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    API.get(`${trackingUrl}/applications`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) {
+          setStatuses(Object.fromEntries(data.map(({ _id, status }) => [_id, status])));
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTrackingError("Couldn't load application statuses.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingStatuses(false);
+      });
+    return () => controller.abort();
+  }, [trackingUrl]);
+
+  const setStatus = (id, status) => {
+    setStatuses((previous) => ({ ...previous, [id]: status }));
+  };
+
+  const setStatusPending = (id, pending) => {
+    setSaving((previous) => ({ ...previous, [id]: pending }));
+    if (pending) setTrackingError("");
+  };
+
+  const updateStatus = async ({ _id, title, company }, status) => {
+    setStatusPending(_id, true);
+    try {
+      const { data } = await API.patch(`${trackingUrl}/${_id}/status`, {
+        status,
+        title,
+        company,
+      });
+      setStatus(_id, data.status);
+    } catch {
+      setTrackingError(`Couldn't update the application status for ${title}. Try again.`);
+    } finally {
+      setStatusPending(_id, false);
+    }
+  };
 
   const fetchInternships = async () => {
     setLoading(true);
@@ -223,6 +274,12 @@ function BrowseInternships() {
           </div>
         </section>
 
+        {trackingError && (
+          <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+            {trackingError}
+          </p>
+        )}
+
         {loading ? (
           <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm">
             <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600" />
@@ -335,7 +392,27 @@ function BrowseInternships() {
                     </div>
                   </dl>
 
-                  <ApplicationLink internship={internship} className="mt-5 w-full" />
+                  <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                    <ApplicationLink
+                      internship={internship}
+                      disabled={loadingStatuses || saving[internship._id]}
+                      onViewed={setStatus}
+                      onTrackingChange={(pending) => setStatusPending(internship._id, pending)}
+                      onTrackingError={() => setTrackingError(`Couldn't track ${internship.title}. Try again.`)}
+                    />
+                    <select
+                      aria-label={`Application status for ${internship.title}`}
+                      value={statuses[internship._id] || "not viewed"}
+                      disabled={loadingStatuses || saving[internship._id]}
+                      onChange={(event) => updateStatus(internship, event.target.value)}
+                      className="min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
+                    >
+                      <option value="not viewed" disabled>Not viewed</option>
+                      {STATUS_OPTIONS.map((status) => (
+                        <option key={status} value={status} className="capitalize">{status}</option>
+                      ))}
+                    </select>
+                  </div>
                 </article>
               );
             })}

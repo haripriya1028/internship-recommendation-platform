@@ -1,4 +1,5 @@
 require("dotenv").config();
+const { setTimeout: delay } = require("node:timers/promises");
 
 // NOTE: We call the Gemini REST endpoint directly with fetch instead of the
 // @google/genai SDK. As of writing, the SDK's internal auth handling is
@@ -64,20 +65,9 @@ reason (one or two sentences)
     );
   }
 
-  const GEMINI_TIMEOUT_MS = 20000; // fail loudly instead of hanging forever
-
-  const withTimeout = (promise, ms) =>
-    Promise.race([
-      promise,
-      new Promise((_, reject) =>
-        setTimeout(
-          () => reject(new Error(`Gemini API call timed out after ${ms}ms`)),
-          ms
-        )
-      ),
-    ]);
-
-  const response = await withTimeout(
+  const timeoutMs = 20000;
+  const signal = AbortSignal.timeout(timeoutMs);
+  const request = () =>
     fetch(`${GEMINI_URL}?key=${process.env.GEMINI_API_KEY}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -87,18 +77,33 @@ reason (one or two sentences)
           responseMimeType: "application/json",
         },
       }),
-    }),
-    GEMINI_TIMEOUT_MS
-  );
+      signal,
+    });
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(
-      `Gemini API request failed (${response.status}): ${errorBody}`
-    );
+  let data;
+  try {
+    let response = await request();
+    if (response.status === 503) {
+      await response.body?.cancel();
+      await delay(500 + Math.random() * 500, undefined, { signal });
+      response = await request();
+    }
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      throw new Error(
+        `Gemini API request failed (${response.status}): ${errorBody}`
+      );
+    }
+
+    data = await response.json();
+  } catch (error) {
+    if (signal.aborted) {
+      throw new Error(`Gemini API call timed out after ${timeoutMs}ms`);
+    }
+    throw error;
   }
 
-  const data = await response.json();
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
   if (!text) {

@@ -12,29 +12,26 @@ const STATUS_OPTIONS = [
 function Applications() {
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [removingId, setRemovingId] = useState(null);
 
   useEffect(() => {
-    fetchApplications();
+    const controller = new AbortController();
+    const userId = localStorage.getItem("userId");
+
+    API.get(`/recommendations/${userId}/applications`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setApplications(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError("Couldn't load applications. Refresh to try again.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
   }, []);
-
-  const fetchApplications = async () => {
-    try {
-      setLoading(true);
-      const userId = localStorage.getItem("userId");
-      const response = await API.get(`/recommendations/${userId}`);
-
-      const activeApplications = response.data.filter(
-        (item) => (item.status || "not viewed") !== "not viewed"
-      );
-
-      setApplications(activeApplications);
-    } catch (error) {
-      console.log(error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const removeApplication = async (
     internshipId,
@@ -135,6 +132,8 @@ function Applications() {
               Loading applications...
             </p>
           </div>
+        ) : loadError ? (
+          <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{loadError}</p>
         ) : applications.length === 0 ? (
           <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm">
             <p className="text-slate-500">
