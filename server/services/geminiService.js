@@ -65,8 +65,11 @@ reason (one or two sentences)
     );
   }
 
-  const timeoutMs = 20000;
-  const signal = AbortSignal.timeout(timeoutMs);
+  // Each attempt gets its own timer. Gemini sometimes answers in ~7 s and
+  // sometimes stalls, so a stalled attempt is cut off and tried once more.
+  const timeoutMs = 15000;
+  const maxAttempts = 2;
+
   const request = () =>
     fetch(`${GEMINI_URL}?key=${process.env.GEMINI_API_KEY}`, {
       method: "POST",
@@ -77,32 +80,46 @@ reason (one or two sentences)
           responseMimeType: "application/json",
         },
       }),
-      signal,
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
   let data;
-  try {
-    let response = await request();
-    if (response.status === 503) {
-      await response.body?.cancel();
-      await delay(500 + Math.random() * 500, undefined, { signal });
-      response = await request();
-    }
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await request();
 
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new Error(
-        `Gemini API request failed (${response.status}): ${errorBody}`
-      );
-    }
+      // Temporary overload: wait briefly and try again.
+      if (response.status === 503 && attempt < maxAttempts) {
+        await response.body?.cancel();
+        await delay(500 + Math.random() * 500);
+        continue;
+      }
 
-    data = await response.json();
-  } catch (error) {
-    if (signal.aborted) {
-      throw new Error(`Gemini API call timed out after ${timeoutMs}ms`);
+      if (!response.ok) {
+        const errorBody = await response.text();
+        throw new Error(
+          `Gemini API request failed (${response.status}): ${errorBody}`
+        );
+      }
+
+      data = await response.json();
+      break;
+    } catch (error) {
+      const isTimeout =
+        error.name === "TimeoutError" || error.name === "AbortError";
+
+      // Only timeouts are retried. Anything else (bad key, bad request) fails now.
+      if (!isTimeout) throw error;
+      if (attempt === maxAttempts) {
+        throw new Error(
+          `Gemini API call timed out after ${maxAttempts} attempts of ${timeoutMs}ms`
+        );
+      }
+      console.warn(`Gemini attempt ${attempt} timed out, retrying...`);
     }
-    throw error;
   }
+
+  console.log("Gemini usage:", JSON.stringify(data.usageMetadata));
 
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
