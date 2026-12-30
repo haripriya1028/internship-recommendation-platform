@@ -9,12 +9,15 @@
 //   Fallback reliability (start the server with an INVALID GEMINI_API_KEY first):
 //     MODE=fallback EMAIL=you@example.com PASSWORD=yourpassword node scripts/benchmark.js
 //
-// Optional settings: API (default http://localhost:5000/api), MISS_RUNS (5),
+// Optional settings: API (default http://localhost:5000/api), MISS_RUNS (3),
 // HIT_RUNS (20), FALLBACK_RUNS (20).
 //
 // Use a STUDENT account that already has a profile. The script only touches
 // that one user's recommendation document (it marks it stale to force a
-// cache miss); every cache miss makes a real Gemini call, so keep MISS_RUNS small.
+// cache miss). Every cache miss makes a real Gemini call (or two, if the first
+// stalls), and the Gemini free tier allows only about 20 requests per day for
+// this model, so keep MISS_RUNS small (3 is enough). Fallback mode is cheap
+// when the quota is already used up.
 
 const path = require("path");
 const fs = require("fs");
@@ -25,7 +28,7 @@ const Recommendation = require("../models/Recommendation");
 const API = process.env.API || "http://localhost:5000/api";
 const { EMAIL, PASSWORD } = process.env;
 const MODE = process.env.MODE || "latency";
-const MISS_RUNS = Number(process.env.MISS_RUNS || 5);
+const MISS_RUNS = Number(process.env.MISS_RUNS || 3);
 const HIT_RUNS = Number(process.env.HIT_RUNS || 20);
 const FALLBACK_RUNS = Number(process.env.FALLBACK_RUNS || 20);
 
@@ -75,6 +78,12 @@ async function main() {
 
   await mongoose.connect(process.env.MONGO_URI);
 
+  console.log(
+    MODE === "fallback"
+      ? `Fallback test: ${FALLBACK_RUNS} requests (each tries Gemini once).`
+      : `Latency test: about ${MISS_RUNS} to ${MISS_RUNS * 2 + 1} Gemini requests will be used.`
+  );
+
   const url = `${API}/recommendations/${userId}`;
   const markStale = () =>
     Recommendation.updateOne({ user: userId }, { stale: true });
@@ -114,9 +123,6 @@ async function main() {
           : "All requests were served without Gemini.",
     };
   } else {
-    // Warm-up (not counted): creates the recommendation document if missing.
-    await timedGet(url, token);
-
     // 1) Cache misses: mark the cache stale, then time a fresh generation.
     const gemini = [];
     const ruleBased = [];
@@ -132,9 +138,13 @@ async function main() {
       (doc?.cacheSource === "Gemini" ? gemini : ruleBased).push(r.ms);
     }
 
-    // 2) Cache hits: build one fresh cache entry, then request it repeatedly.
-    await markStale();
-    await timedGet(url, token);
+    // 2) Cache hits: reuse the cache entry the last miss just created. Only
+    //    generate another one (one more Gemini call) if that entry is unusable.
+    const latest = await getDoc();
+    if (!latest || latest.stale || latest.cacheSource !== "Gemini") {
+      await markStale();
+      await timedGet(url, token);
+    }
     const before = await getDoc();
     const hits = [];
     for (let i = 0; i < HIT_RUNS; i++) {

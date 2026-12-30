@@ -7,7 +7,10 @@ const { setTimeout: delay } = require("node:timers/promises");
 // ACCESS_TOKEN_TYPE_UNSUPPORTED, even though the same key works fine against
 // the REST endpoint with a plain ?key= query param. This is a known,
 // currently-unresolved issue on Google's side, not something wrong in our code.
-const GEMINI_MODEL = "gemini-flash-latest";
+// Pinned to a specific model on purpose: "-latest" aliases can silently move to a
+// busier, slower model. Override with GEMINI_MODEL in server/.env if needed.
+// (Tested on this API key: gemini-3.1-flash-lite answered in ~2.5 s.)
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const recommendInternships = async (profile, internships) => {
@@ -65,9 +68,9 @@ reason (one or two sentences)
     );
   }
 
-  // Each attempt gets its own timer. Gemini sometimes answers in ~7 s and
-  // sometimes stalls, so a stalled attempt is cut off and tried once more.
-  const timeoutMs = 15000;
+  // Each attempt gets its own timer, so a stalled attempt is cut off and tried
+  // once more. The lite model normally answers in about 3 s.
+  const timeoutMs = 10000;
   const maxAttempts = 2;
 
   const request = () =>
