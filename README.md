@@ -24,7 +24,7 @@ A full-stack MERN application that helps students find internships they are elig
 | Frontend | React 19, Vite, React Router 7, Tailwind CSS 4, Axios |
 | Backend | Node.js, Express 5 |
 | Database | MongoDB Atlas with Mongoose 9 |
-| AI | Google Gemini API (`gemini-flash-latest`) called over REST |
+| AI | Google Gemini API (`gemini-3.1-flash-lite`) called over REST |
 | Auth | JSON Web Tokens (`jsonwebtoken`), password hashing with `bcryptjs` |
 | Hosting | Vercel (frontend), Render (backend), MongoDB Atlas (database) |
 
